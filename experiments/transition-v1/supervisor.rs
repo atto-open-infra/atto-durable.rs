@@ -101,3 +101,35 @@ fn restart_race() {
     assert_eq!(fresh.snapshot().active, [3, 5]);
     fs::remove_dir_all(dir).unwrap();
 }
+pub mod replay;
+#[test]
+fn virtual_time_delivery() {
+    let mut m = M::new(
+        &C,
+        Image {
+            actor: 7,
+            epoch: 1,
+            version: 0,
+            active: [2, 5],
+            deadline: Some(20),
+            now: 0,
+        },
+    )
+    .unwrap();
+    let mut clock = replay::Clock::default();
+    clock.schedule(20, 7, 2, 2).unwrap();
+    clock.schedule(10, 7, 1, 1).unwrap();
+    while let Some((time, id, e)) = clock.pop() {
+        let s = m.snapshot();
+        assert_eq!(s.actor, id);
+        if time == 20 {
+            m.advance(time, e).unwrap()
+        } else {
+            m.advance(time, 2).unwrap();
+            m.send(s.epoch, e).unwrap()
+        }
+        m.turn::<4>(s.epoch, s.version).unwrap();
+    }
+    assert_eq!(m.snapshot().active, [2, 5]);
+    assert_eq!(m.snapshot().version, 2);
+}
